@@ -1,8 +1,13 @@
 "use client";
 
+import { deleteUserAddress } from "@/actions/address/delete-user-address";
+import { setUserAddress } from "@/actions/address/set-user-address";
+import { Address } from "@/interfaces/address.interface";
 import type { Country } from "@/interfaces/countrie.interface";
 import { useAddress } from "@/store/address/adress-store";
 import clsx from "clsx";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
@@ -15,36 +20,55 @@ type FormInputs = {
   city: string;
   country: string;
   phone: string;
-  rememberAddress: string;
+  rememberAddress: boolean;
 };
 
 interface AddressProps {
-  countries: Country[]
+  countries: Country[];
+  userStoredAddress?: Partial<Address>;
 }
 
-export const AddressForm = ({ countries }: AddressProps) => {
+export const AddressForm = ({ countries, userStoredAddress = {} }: AddressProps) => {
+  const router = useRouter();
+
   const {
     handleSubmit,
     register,
     formState: { isValid },
-    reset
+    reset,
   } = useForm<FormInputs>({
-    defaultValues: {},
+    defaultValues: {
+      ...(userStoredAddress as any),
+      rememberAddress: true
+    },
   });
 
-  const setAddress = useAddress(state => state.setAddress)
-  const address = useAddress(state => state.address)
+  const { data: session } = useSession({
+    required: true,
+  });
 
-  const onSubmit = (data: FormInputs) => {
+  const setAddress = useAddress((state) => state.setAddress);
+  const address = useAddress((state) => state.address);
+
+  const onSubmit = async (data: FormInputs) => {
     setAddress(data);
+    // console.log(data)
+    const { rememberAddress, ...restAddress } = data;
+
+    if (rememberAddress) {
+      await setUserAddress(data, session!.user.id);
+    } else {
+      await deleteUserAddress(session!.user.id);
+    }
+
+    router.push('/checkout')
   };
 
   useEffect(() => {
-    if(address.firstName){
-      reset(address)
+    if (address.firstName) {
+      reset(address);
     }
-  }, [])
-  
+  }, []);
 
   return (
     <form
@@ -112,12 +136,11 @@ export const AddressForm = ({ countries }: AddressProps) => {
           {...register("country", { required: true })}
         >
           <option value="">[ Seleccione ]</option>
-          {
-            countries.map(country => (
-              <option key={country.id} value={country.id}>{country.name}</option>
-            ))
-          }
-          
+          {countries.map((country) => (
+            <option key={country.id} value={country.id}>
+              {country.name}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -163,14 +186,16 @@ export const AddressForm = ({ countries }: AddressProps) => {
           <span>Recordar direccion</span>
         </div>
         <button
-            disabled={!isValid}
-            //href="/checkout"
-            type="submit"
-            // className="btn-primary flex w-full sm:w-1/2 justify-center bg-blue-700 px-4 py-3 text-white rounded hover:bg-blue-800"
-            className={clsx({
-                "btn-primary flex w-full sm:w-1/2 justify-center bg-blue-700 px-4 py-3 text-white rounded hover:bg-blue-800" : isValid,
-                "btn-disabled flex w-full sm:w-1/2 justify-center bg-gray-500 px-4 py-3 text-white rounded" : !isValid
-            })}
+          disabled={!isValid}
+          //href="/checkout"
+          type="submit"
+          // className="btn-primary flex w-full sm:w-1/2 justify-center bg-blue-700 px-4 py-3 text-white rounded hover:bg-blue-800"
+          className={clsx({
+            "btn-primary flex w-full sm:w-1/2 justify-center bg-blue-700 px-4 py-3 text-white rounded hover:bg-blue-800":
+              isValid,
+            "btn-disabled flex w-full sm:w-1/2 justify-center bg-gray-500 px-4 py-3 text-white rounded":
+              !isValid,
+          })}
         >
           Siguiente
         </button>
